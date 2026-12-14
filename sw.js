@@ -1,6 +1,6 @@
 // Service worker: makes Lift Log work with no signal.
 // Bump VERSION whenever you change any file, so phones pick up the update.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `liftlog-${VERSION}`;
 // Exercise photos live in their own cache that survives app updates, so they're only downloaded once.
 const PHOTOS = 'liftlog-photos-v1';

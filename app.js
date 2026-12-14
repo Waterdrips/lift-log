@@ -421,6 +421,9 @@ function viewTrain() {
         <button class="icon-btn" data-a="warm-done" aria-label="Dismiss">✕</button>
       </div>` : ''}
     ${cards || '<div class="empty">Add your first exercise to get going.</div>'}
+    ${a.exercises.length && a.exercises.every(e => e.sets.length && e.sets.every(x => x.done)) ? `<div class="card cool extra">
+        <div class="grow"><b>💪 Got a bit left in you?</b><div class="muted small">Add one more exercise — we’ll pick one, or you can switch it for something you like.</div></div>
+        <button class="btn primary" data-a="add-extra">One more</button></div>` : ''}
     <button class="btn ghost block" data-a="add-ex">+ Add exercise</button>
     ${a.exercises.some(e => e.sets.some(x => x.done)) ? (a.cooled
       ? '<div class="card cool done">🧘 Cool-down done — nice.</div>'
@@ -706,6 +709,7 @@ function openPicker() {
     <input type="search" id="pk-q" placeholder="Search or type a new name" autocomplete="off">
     <div class="sheet-list" id="pk-list"></div>`, (act, b) => {
     if (act === 'pick') addExercise(b.dataset.id);
+    if (act === 'suggest') openExtra();
     if (act === 'create') {
       const name = $('#pk-q').value.trim();
       if (!name) return;
@@ -734,7 +738,8 @@ function openPicker() {
         <div style="margin-bottom:8px">Create <b>${esc(q.value.trim())}</b></div>
         <div class="row">${catSelect('pk-cat')}<button class="btn primary" data-s="create">Add</button></div>
       </div>` : '';
-    $('#pk-list').innerHTML = create + list.map(e => `
+    const suggest = term ? '' : '<button class="sheet-action" data-s="suggest">🎲 Suggest one for me</button>';
+    $('#pk-list').innerHTML = suggest + create + list.map(e => `
       <button class="sheet-action" data-s="pick" data-id="${e.id}">
         ${esc(e.name)} ${prefBadge(e.id)} <span class="muted small" style="font-weight:400">· ${e.cat}${used.has(e.id) ? ' · in workout' : ''}</span>
       </button>`).join('');
@@ -744,8 +749,39 @@ function openPicker() {
   setTimeout(() => q.focus(), 50);
 }
 
-function addExercise(exId) {
-  S.active.exercises.push(newEntry(exId));
+/** "One more?" — suggest a single exercise to add at the end, with the option to switch it. */
+function openExtra(skip = new Set()) {
+  const a = S.active;
+  const goal = a.exercises.find(e => e.plan)?.plan.g || S.settings.goal;
+  const id = LP.extraFor(a.focus, a.exercises.map(e => e.exId), planCtx(), skip);
+  if (!id) {
+    if (skip.size) return openExtra();
+    return openPicker();
+  }
+  const plan = LP.prescription(id, goal), m = meta(id);
+  openSheet(`
+    <h2>One more?</h2>
+    <p class="muted small" style="margin-top:-4px">Here’s one to finish on${a.focus ? ` for your ${esc(LP.FOCUS[a.focus].label.toLowerCase())} day` : ''}.</p>
+    <div class="card extra-pick">
+      <h3 style="margin:0 0 4px">${esc(exName(id, m?.name))} ${prefBadge(id)}</h3>
+      <div class="muted small">${esc(rxLine(plan))}${m ? ' · ' + esc(LP.GEAR_ONE[m.g]) : ''}</div>
+      ${photos(id)}
+      ${m?.cue ? `<p class="small" style="margin:6px 0 0">${esc(m.cue)}</p>` : ''}
+    </div>
+    <button class="btn primary block" data-s="add">Add it</button>
+    <div class="row" style="margin-top:8px">
+      <button class="btn grow" data-s="other">🔀 Switch it</button>
+      <button class="btn grow" data-s="own">Choose my own…</button>
+    </div>`, act => {
+    if (act === 'add') addExercise(id, plan);
+    if (act === 'other') openExtra(new Set([...skip, id]));
+    if (act === 'own') openPicker();
+  });
+  $('#sheet-body').scrollTop = 0;
+}
+
+function addExercise(exId, plan) {
+  S.active.exercises.push(newEntry(exId, plan?.sets, plan));
   save();
   closeSheet();
   render();
@@ -1636,6 +1672,7 @@ view.addEventListener('click', e => {
   switch (act) {
     case 'start-empty': startWorkout(); openPicker(); break;
     case 'add-ex': openPicker(); break;
+    case 'add-extra': openExtra(); break;
     case 'ex-menu': openExMenu(ei); break;
     case 'add-set': {
       a.exercises[ei].sets.push({ w: '', r: '', done: false });
