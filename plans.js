@@ -210,7 +210,10 @@
     return p.u ? one * 2 + 10 : one;
   }
   const CHANGEOVER = 90; // walking to the next machine, setting up
-  const itemCost = it => it.sets * setWork(it.plan) + (it.sets - 1) * it.plan.rest + CHANGEOVER;
+  // Real sessions run quicker than the sums above (a "45 min" plan was being finished in ~35),
+  // so the exercise time is scaled to match how fast workouts actually go. The warm-up isn't.
+  const PACE = 0.75;
+  const itemCost = it => PACE * (it.sets * setWork(it.plan) + (it.sets - 1) * it.plan.rest + CHANGEOVER);
   const warmup = minutes => (minutes <= 20 ? 180 : 300);
   const estimate = (items, minutes) => warmup(minutes) + items.reduce((n, it) => n + itemCost(it), 0);
 
@@ -219,9 +222,9 @@
   function unitCost(u) {
     if (u.length === 1) return itemCost(u[0]);
     const [a, b] = u, sets = a.sets;
-    return sets * (setWork(a.plan) + setWork(b.plan) + SWITCH) + (sets - 1) * Math.max(a.plan.rest, b.plan.rest) + 2 * CHANGEOVER;
+    return PACE * (sets * (setWork(a.plan) + setWork(b.plan) + SWITCH) + (sets - 1) * Math.max(a.plan.rest, b.plan.rest) + 2 * CHANGEOVER);
   }
-  const unitExtra = u => u.reduce((n, it) => n + setWork(it.plan), 0) + (u.length > 1 ? SWITCH : 0) + Math.max(...u.map(it => it.plan.rest));
+  const unitExtra = u => PACE * (u.reduce((n, it) => n + setWork(it.plan), 0) + (u.length > 1 ? SWITCH : 0) + Math.max(...u.map(it => it.plan.rest)));
 
   /** Take exercises from the pool in order until the time runs out, then add sets to fill the rest. */
   function fit(pool, minutes, goalKey, opts = {}) {
@@ -299,5 +302,26 @@
     return pool;
   }
 
-  window.LiftPlans = { CATALOG, META, GEAR, GEAR_ONE, GOALS, FOCUS, SESSIONS, EQUIP, PATTERNS, slug, prescription, fit, buildPool, swapFor, sessionPool, estimate, setCustom, hasEquip };
+  /**
+   * One extra exercise to tack on the end of a workout. Sticks to the workout's focus (or the
+   * movements already done), favours something not yet trained today, and leans towards smaller
+   * "finisher" moves rather than another big lift. skip = ids already turned down.
+   */
+  function extraFor(focusKey, doneIds, ctx, skip = new Set()) {
+    const done = doneIds.map(id => META[id]?.p).filter(Boolean);
+    const pats = new Set(FOCUS[focusKey]?.slots || (done.length ? done : FOCUS.full.slots));
+    const used = new Set([...doneIds, ...skip]);
+    const all = CATALOG.concat(CUSTOM).filter(c => !used.has(c.id) && !ctx.exclude.has(c.id));
+    const choose = okFn => {
+      const opts = all.filter(c => pats.has(c.p) && okFn(c));
+      if (!opts.length) return null;
+      opts.forEach(c => {
+        c._r = rand() + (done.includes(c.p) ? 0.5 : 0) + (c.f.includes('c') ? 0.6 : 0) + (ctx.recent.has(c.id) ? 0.3 : 0) + (ctx.bias ? ctx.bias(c) : 0);
+      });
+      return opts.sort((a, b) => a._r - b._r)[0].id;
+    };
+    return choose(ctx.ok) || choose(ctx.equipOk);
+  }
+
+  window.LiftPlans = { CATALOG, META, GEAR, GEAR_ONE, GOALS, FOCUS, SESSIONS, EQUIP, PATTERNS, slug, prescription, fit, buildPool, swapFor, sessionPool, extraFor, estimate, setCustom, hasEquip };
 })();

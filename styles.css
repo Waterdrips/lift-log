@@ -444,6 +444,8 @@ input.sug-up::placeholder { color: var(--good); opacity: 1; }
 /* ---------- Cool-down ---------- */
 .card.cool { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
 .card.cool .grow { flex: 1; }
+.card.extra-pick { background: var(--surface-2); margin: 10px 0 12px; }
+.card.extra-pick .pics { margin-top: 10px; }
 .card.cool.done { color: var(--good); font-weight: 600; }
 .cooldown { text-align: center; }
 .cd-top { display: flex; justify-content: space-between; align-items: center; }
